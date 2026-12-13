@@ -1,43 +1,30 @@
 import { formatAge } from "./format.js";
+import {
+  HIGH_PRIORITY_AFTER_HOURS,
+  IMPACT,
+  MEDIUM_PRIORITY_AFTER_HOURS,
+  PRIORITY,
+  PRIORITY_RANK,
+  STATUS_ORDER,
+  STATUS_RANK,
+  statusLabel,
+} from "./policy.js";
 import { hoursSince } from "./time.js";
 import { isOverdueFor } from "./week.js";
 
-const statusOrder = ["open", "in-progress", "blocked", "review", "done"];
-
-const statusRank = {
-  open: 1,
-  "in-progress": 2,
-  blocked: 3,
-  review: 4,
-  done: 5,
-};
-
-function statusLabel(st) {
-  if (st === "in-progress") {
-    return "In progress";
-  }
-  if (st === "blocked") {
-    return "Blocked";
-  }
-  if (st === "review") {
-    return "Review";
-  }
-  if (st === "done") {
-    return "Done";
-  }
-  return "Open";
-}
-
 function priorityFor(item, age) {
   let x;
-  if (item.impact === "high") {
-    x = "HIGH";
-  } else if (age >= 72) {
-    x = "HIGH";
-  } else if (item.impact === "medium" || age >= 24) {
-    x = "MEDIUM";
+  if (item.impact === IMPACT.HIGH) {
+    x = PRIORITY.HIGH;
+  } else if (age >= HIGH_PRIORITY_AFTER_HOURS) {
+    x = PRIORITY.HIGH;
+  } else if (
+    item.impact === IMPACT.MEDIUM ||
+    age >= MEDIUM_PRIORITY_AFTER_HOURS
+  ) {
+    x = PRIORITY.MEDIUM;
   } else {
-    x = "LOW";
+    x = PRIORITY.LOW;
   }
   return x;
 }
@@ -53,7 +40,7 @@ function analyzeRequest(item, nowText) {
   return {
     id: item.id,
     priority,
-    priorityRank: priority === "HIGH" ? 3 : priority === "MEDIUM" ? 2 : 1,
+    priorityRank: PRIORITY_RANK[priority],
     age,
     status: item.status,
     title: item.title,
@@ -62,7 +49,7 @@ function analyzeRequest(item, nowText) {
 }
 
 function summarize(entries) {
-  const byStatus = new Map(statusOrder.map((status) => [status, 0]));
+  const byStatus = new Map(STATUS_ORDER.map((status) => [status, 0]));
   let overdue = 0;
 
   for (const entry of entries) {
@@ -84,13 +71,13 @@ function compareEntries(left, right) {
   if (left.age !== right.age) {
     return right.age - left.age;
   }
-  return statusRank[left.status] - statusRank[right.status];
+  return STATUS_RANK[left.status] - STATUS_RANK[right.status];
 }
 
 function formatSummary(summary) {
   const lines = ["MAINTENANCE REPORT", `Total: ${summary.total}`];
 
-  for (const status of statusOrder) {
+  for (const status of STATUS_ORDER) {
     lines.push(`${statusLabel(status)}: ${summary.byStatus.get(status)}`);
   }
 
