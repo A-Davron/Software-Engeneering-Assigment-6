@@ -1,0 +1,5 @@
+Comparison of the report text produced before and after the refactor.
+Command: npm start  (data/requests.json, --now 2026-11-24T12:00:00Z)
+
+$ diff <(tail -n +4 evidence/before-cli.txt) <(tail -n +4 evidence/after-cli.txt)
+(no output: the two reports are byte-identical)
