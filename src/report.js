@@ -1,4 +1,5 @@
-import { formatAge, hoursSince } from "./format.js";
+import { formatAge } from "./format.js";
+import { hoursSince } from "./time.js";
 import { isOverdueFor } from "./week.js";
 
 const statusRank = {
