@@ -30,7 +30,4 @@ every later change was diffed against.
 | `screenshots/05-after-lint.png` | ESLint clean after the refactor |
 | `screenshots/06-after-test.png` | 4 tests still passing |
 | `screenshots/07-after-cli.png` | the same report, after the refactor |
-| `screenshots/08-cli-diff.png` | the `diff` returning nothing |
-| `screenshots/09-github-commits.png` | one refactor per commit on `refactor` |
-| `screenshots/10-github-pull-request.png` | the pull request |
-| `screenshots/11-github-files-changed.png` | the files the pull request changes |
+| `screenshots/08-github-commits.png` | pull request #1 on GitHub: one refactor per commit |
