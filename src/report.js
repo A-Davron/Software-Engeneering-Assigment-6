@@ -12,87 +12,104 @@ import {
 import { hoursSince } from "./time.js";
 import { isOverdueFor } from "./week.js";
 
-function priorityFor(item, age) {
-  let x;
-  if (item.impact === IMPACT.HIGH) {
-    x = PRIORITY.HIGH;
-  } else if (age >= HIGH_PRIORITY_AFTER_HOURS) {
-    x = PRIORITY.HIGH;
-  } else if (
-    item.impact === IMPACT.MEDIUM ||
-    age >= MEDIUM_PRIORITY_AFTER_HOURS
-  ) {
-    x = PRIORITY.MEDIUM;
-  } else {
-    x = PRIORITY.LOW;
-  }
-  return x;
+const SUMMARY_SEPARATOR = "--";
+const COLUMN_SEPARATOR = " | ";
+
+function isHighPriority(request, ageHours) {
+  return (
+    request.impact === IMPACT.HIGH || ageHours >= HIGH_PRIORITY_AFTER_HOURS
+  );
 }
 
-function analyzeRequest(item, nowText) {
-  const age = hoursSince(item.createdAt, nowText);
-  if (Number.isNaN(age)) {
-    throw new Error(`Invalid date in request ${item.id}`);
+function isMediumPriority(request, ageHours) {
+  return (
+    request.impact === IMPACT.MEDIUM || ageHours >= MEDIUM_PRIORITY_AFTER_HOURS
+  );
+}
+
+function priorityFor(request, ageHours) {
+  if (isHighPriority(request, ageHours)) {
+    return PRIORITY.HIGH;
+  }
+  if (isMediumPriority(request, ageHours)) {
+    return PRIORITY.MEDIUM;
+  }
+  return PRIORITY.LOW;
+}
+
+/** One request turned into everything the report needs about it. */
+function analyzeRequest(request, nowText) {
+  const ageHours = hoursSince(request.createdAt, nowText);
+  if (Number.isNaN(ageHours)) {
+    throw new Error(`Invalid date in request ${request.id}`);
   }
 
-  const priority = priorityFor(item, age);
+  const priority = priorityFor(request, ageHours);
 
   return {
-    id: item.id,
+    id: request.id,
+    title: request.title,
+    status: request.status,
+    ageHours,
     priority,
     priorityRank: PRIORITY_RANK[priority],
-    age,
-    status: item.status,
-    title: item.title,
-    isOverdue: isOverdueFor(item.createdAt, nowText, item.status),
+    isOverdue: isOverdueFor(request.createdAt, nowText, request.status),
   };
 }
 
-function summarize(entries) {
-  const byStatus = new Map(STATUS_ORDER.map((status) => [status, 0]));
-  let overdue = 0;
+function summarize(analyzedRequests) {
+  const countByStatus = new Map(STATUS_ORDER.map((status) => [status, 0]));
+  let overdueCount = 0;
 
-  for (const entry of entries) {
-    if (byStatus.has(entry.status)) {
-      byStatus.set(entry.status, byStatus.get(entry.status) + 1);
+  for (const analyzed of analyzedRequests) {
+    if (countByStatus.has(analyzed.status)) {
+      countByStatus.set(
+        analyzed.status,
+        countByStatus.get(analyzed.status) + 1,
+      );
     }
-    if (entry.isOverdue) {
-      overdue += 1;
+    if (analyzed.isOverdue) {
+      overdueCount += 1;
     }
   }
 
-  return { total: entries.length, byStatus, overdue };
+  return {
+    totalCount: analyzedRequests.length,
+    countByStatus,
+    overdueCount,
+  };
 }
 
-function compareEntries(left, right) {
+/** Most urgent first: priority, then oldest, then the status order. */
+function byUrgency(left, right) {
   if (left.priorityRank !== right.priorityRank) {
     return right.priorityRank - left.priorityRank;
   }
-  if (left.age !== right.age) {
-    return right.age - left.age;
+  if (left.ageHours !== right.ageHours) {
+    return right.ageHours - left.ageHours;
   }
   return STATUS_RANK[left.status] - STATUS_RANK[right.status];
 }
 
-function formatSummary(summary) {
-  const lines = ["MAINTENANCE REPORT", `Total: ${summary.total}`];
+function formatSummaryLines(summary) {
+  const lines = ["MAINTENANCE REPORT", `Total: ${summary.totalCount}`];
 
   for (const status of STATUS_ORDER) {
-    lines.push(`${statusLabel(status)}: ${summary.byStatus.get(status)}`);
+    lines.push(`${statusLabel(status)}: ${summary.countByStatus.get(status)}`);
   }
 
-  lines.push(`Overdue: ${summary.overdue}`, "--");
+  lines.push(`Overdue: ${summary.overdueCount}`, SUMMARY_SEPARATOR);
   return lines;
 }
 
-function formatEntry(entry) {
+function formatRequestLine(analyzed) {
   return [
-    entry.id,
-    entry.priority,
-    statusLabel(entry.status),
-    formatAge(entry.age),
-    entry.title,
-  ].join(" | ");
+    analyzed.id,
+    analyzed.priority,
+    statusLabel(analyzed.status),
+    formatAge(analyzed.ageHours),
+    analyzed.title,
+  ].join(COLUMN_SEPARATOR);
 }
 
 export function buildMaintenanceReport(requests, nowText) {
@@ -100,12 +117,14 @@ export function buildMaintenanceReport(requests, nowText) {
     throw new TypeError("requests must be an array");
   }
 
-  const entries = requests.map((item) => analyzeRequest(item, nowText));
-  const ordered = [...entries].sort(compareEntries);
+  const analyzedRequests = requests.map((request) =>
+    analyzeRequest(request, nowText),
+  );
+  const mostUrgentFirst = [...analyzedRequests].sort(byUrgency);
 
   const lines = [
-    ...formatSummary(summarize(entries)),
-    ...ordered.map(formatEntry),
+    ...formatSummaryLines(summarize(analyzedRequests)),
+    ...mostUrgentFirst.map(formatRequestLine),
   ];
 
   return lines.join("\n").trimEnd();
